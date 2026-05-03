@@ -1,0 +1,337 @@
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador: Modelo de Obstfeld (Escenario Neutro)</title>
+    <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { 
+            --bg: #0d1117; --panel: #161b22; --accent: #58a6ff; 
+            --text: #c9d1d9; --border: #30363d; --danger: #f85149;
+            --success: #3fb950; --warning: #e3b341; --math-panel: #010409;
+            --neutral: #79c0ff;
+        }
+        body { margin: 0; background: var(--bg); color: var(--text); font-family: 'Segoe UI', sans-serif; height: 100vh; overflow: hidden; }
+        .app-header { background: #010409; color: var(--accent); padding: 10px; font-size: 1.2rem; font-weight: 800; text-align: center; border-bottom: 1px solid var(--border); letter-spacing: 1px; }
+        
+        .main-container { display: grid; grid-template-columns: 320px 1fr 480px; height: calc(100vh - 45px); gap: 0; }
+
+        .sidebar { background: var(--panel); border-right: 1px solid var(--border); padding: 15px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+        .sidebar-title { font-size: 0.9rem; font-weight: bold; color: #8b949e; text-transform: uppercase; border-bottom: 1px solid var(--border); padding-bottom: 4px; margin-top: 5px;}
+        .control-group { margin-bottom: 10px; }
+        .label-row { display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 4px; }
+        .val-display { color: var(--accent); font-weight: bold; font-family: monospace; }
+        
+        input[type=range] { width: 100%; cursor: pointer; height: 6px; border-radius: 5px; appearance: none; background: #30363d; outline: none; }
+        input[type=range]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; background: var(--accent); border-radius: 50%; border: 2px solid var(--bg); }
+
+        .slider-danger-zone { background: linear-gradient(to right, var(--success) 0%, var(--neutral) 40%, var(--neutral) 60%, var(--danger) 100%) !important; }
+        .slider-time { background: linear-gradient(to right, #30363d, var(--accent)) !important; }
+
+        .display-area { display: grid; grid-template-rows: auto 1fr 130px; background: #010409; border-right: 1px solid var(--border); }
+        .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 10px; }
+        .kpi-card { background: var(--panel); border: 1px solid var(--border); padding: 8px; border-radius: 4px; border-top: 2px solid var(--accent); text-align: center; }
+        .kpi-label { font-size: 0.7rem; color: #8b949e; text-transform: uppercase; font-weight: bold; }
+        .kpi-val { font-size: 1.1rem; font-family: monospace; font-weight: bold; display: block; }
+        
+        .charts-grid { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 8px; padding: 10px; }
+        .chart-container { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 8px; position: relative; }
+        /* Ajuste de cabecera de análisis para no tapar leyenda */
+        .analysis-header { position: absolute; top: 4px; left: 10px; font-size: 0.7rem; font-weight: 800; color: var(--accent); text-transform: uppercase; z-index: 5; background: rgba(22, 27, 34, 0.9); padding: 2px 5px; border-radius: 3px; }
+
+        .action-float { position: absolute; top: 35px; right: 15px; padding: 5px 10px; border-radius: 5px; font-weight: bold; font-size: 0.8rem; border: 1px solid; z-index: 20; background: var(--bg); }
+
+        .right-panel { background: var(--panel); padding: 15px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+        .eq-chart-wrapper { background: #010409; border: 1px solid var(--border); border-radius: 8px; padding: 10px; height: 420px; position: relative; }
+        
+        .math-breakdown { background: var(--math-panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-family: monospace; font-size: 0.85rem; color: #d1d5da; }
+        .footer-content { background: var(--panel); border-top: 1px solid var(--border); display: grid; grid-template-columns: 1fr 1.2fr 1fr; align-items: center; padding: 5px 15px; }
+        .math-block { border-left: 1px solid var(--border); padding-left: 15px; font-size: 0.8rem; }
+    </style>
+</head>
+<body>
+
+<div class="app-header">OBSTFELD (1995) - CRISIS CAMBIARIA CON EXPECTATIVAS AUTOCUMPLIDAS</div>
+
+<div class="main-container">
+    <aside class="sidebar">
+        <div class="sidebar-title">Parámetros de Estructura</div>
+        <div class="control-group">
+            <div class="label-row">Alpha (Phillips α) <span class="val-display" id="v_alpha">1.20</span></div>
+            <input type="range" id="alpha" min="0.1" max="3" step="0.1" value="1.20">
+        </div>
+        <div class="control-group">
+            <div class="label-row">Beta (Aversión Infl.) <span class="val-display" id="v_beta">1.00</span></div>
+            <input type="range" id="beta" min="0.1" max="5" step="0.1" value="1.00">
+        </div>
+        <div class="control-group">
+            <div class="label-row">Distorsión (y* - ȳ) <span class="val-display" id="v_x">0.50</span></div>
+            <input type="range" id="x_dist" min="0" max="2" step="0.1" value="0.50">
+        </div>
+
+        <div class="sidebar-title">Costos de Salida</div>
+        <div class="control-group">
+            <div class="label-row">C. Devaluar (C̄) <span class="val-display" id="v_cbar">1.50</span></div>
+            <input type="range" id="c_bar" min="0.01" max="8" step="0.1" value="1.50">
+        </div>
+        <div class="control-group">
+            <div class="label-row">C. Revaluar (C̲) <span class="val-display" id="v_clow">1.50</span></div>
+            <input type="range" id="c_low" min="0.01" max="8" step="0.1" value="1.50">
+        </div>
+
+        <div class="sidebar-title">Choques y Tiempo</div>
+        <div class="control-group">
+            <div class="label-row">Shock Base (u) <span class="val-display" id="v_u">0.00</span></div>
+            <input type="range" id="u_base" min="-5" max="5" step="0.1" value="0.00" class="slider-danger-zone">
+        </div>
+        <div class="control-group">
+            <div class="label-row">Tiempo Shock (t) <span class="val-display" id="v_tshock">3</span></div>
+            <input type="range" id="t_shock" min="1" max="15" step="1" value="3" class="slider-time">
+        </div>
+        <div class="control-group">
+            <div class="label-row">Expectativas (εᵉ) <span class="val-display" id="v_exp">0.0</span></div>
+            <input type="range" id="exp" min="-2" max="4" step="0.1" value="0.0" class="slider-danger-zone">
+        </div>
+
+        <button onclick="resetToNeutral()" style="background: var(--border); color: white; border: 1px solid var(--accent); padding: 8px; border-radius: 4px; cursor: pointer; font-weight: bold; margin-top: 10px;">RESETEAR ESCENARIO BASE</button>
+
+        <div class="sidebar-monitor" style="background: rgba(0,0,0,0.3); padding: 10px; margin-top: auto; border-radius: 6px; font-size: 0.8rem;">
+            <div style="font-weight:bold; color:var(--accent); margin-bottom:5px;">ESTADO DEL RÉGIMEN</div>
+            <div id="mon_txt">Cargando monitor...</div>
+        </div>
+    </aside>
+
+    <div class="display-area">
+        <div class="kpi-row">
+            <div class="kpi-card"><span class="kpi-label">Tipo Cambio (ε)</span><span id="kpi-eps" class="kpi-val" style="color: var(--accent)">0.00</span></div>
+            <div class="kpi-card"><span class="kpi-label">Producción (y)</span><span id="kpi-gap" class="kpi-val" style="color: var(--success)">0.00</span></div>
+            <div class="kpi-card"><span class="kpi-label">Umbralū (Deval)</span><span id="kpi-ubar" class="kpi-val" style="color: var(--danger)">0.00</span></div>
+            <div class="kpi-card"><span class="kpi-label">Pérdida (𝓛)</span><span id="kpi-loss" class="kpi-val" style="color: var(--warning)">0.00</span></div>
+        </div>
+
+        <div class="charts-grid">
+            <div class="chart-container">
+                <div class="analysis-header">(1) Tipo de Cambio e(t)</div>
+                <div id="action-box" class="action-float">Accion: MANTIENE</div>
+                <canvas id="chartE"></canvas>
+            </div>
+            <div class="chart-container">
+                <div class="analysis-header">(2) Brecha Producción y - ȳ</div>
+                <canvas id="chartY"></canvas>
+            </div>
+            <div class="chart-container">
+                <div class="analysis-header">(3) Shock u(t) y Umbrales</div>
+                <canvas id="chartU"></canvas>
+            </div>
+            <div class="chart-container">
+                <div class="analysis-header">(4) Función de Pérdida L(t)</div>
+                <canvas id="chartL"></canvas>
+            </div>
+        </div>
+
+        <footer class="footer-content">
+            <div class="math-block" style="border:none"><b>Condición Racional</b><br>\[ E[\epsilon] = \epsilon^e \]</div>
+            <div class="math-block"><b>Regla de Decisión</b><br>\[ \mathcal{L}_{flex} + C < \mathcal{L}_{fix} \implies \text{Abandono} \]</div>
+            <div class="math-block"><b>Umbrales</b><br><span id="footer_u" style="color:var(--danger); font-family:monospace;">ū = 0.00 | u₋ = 0.00</span></div>
+        </footer>
+    </div>
+
+    <aside class="right-panel">
+        <div class="eq-chart-wrapper">
+            <div class="analysis-header" style="color: var(--warning)">V. Mapa de Puntos Fijos y Estabilidad</div>
+            <canvas id="chartEq"></canvas>
+        </div>
+        <div class="math-breakdown">
+            <div style="color:var(--warning); font-weight:bold; border-bottom:1px solid #333; margin-bottom:5px;">DESGLOSE ANALÍTICO</div>
+            <div>L_fix (sin actuar): <span id="an_lfix" style="float:right">0.00</span></div>
+            <div>L_opt (devaluando): <span id="an_lopt" style="float:right">0.00</span></div>
+            <div style="color:var(--accent)">Ganancia neta: <span id="an_diff" style="float:right">0.00</span></div>
+            <div id="status-text" style="margin-top:10px; font-weight:bold; text-align:center;">Analizando Equilibrios...</div>
+        </div>
+    </aside>
+</div>
+
+<script>
+let charts = {};
+const T_STEPS = 20;
+
+function getSystemState(ee, alpha, b, c_bar, c_low, u) {
+    const x = +document.getElementById('x_dist').value;
+    const l_fix = 0.5 * Math.pow(x + alpha * ee + u, 2);
+    
+    const eps_opt = (alpha * (x + u) + Math.pow(alpha, 2) * ee) / (Math.pow(alpha, 2) + b);
+    const y_opt = alpha * (eps_opt - ee) - u;
+    
+    const current_c = eps_opt >= 0 ? c_bar : c_low;
+    const l_opt = 0.5 * (Math.pow(y_opt - x, 2) + b * Math.pow(eps_opt, 2)) + current_c;
+
+    let eps = 0;
+    let act = "MANTIENE";
+    let color = "#79c0ff";
+
+    if (l_opt < l_fix) {
+        eps = eps_opt;
+        act = eps > 0 ? "DEVALÚA" : "REVALÚA";
+        color = eps > 0 ? "#f85149" : "#56d364";
+    }
+
+    const y = alpha * (eps - ee) - u;
+    const loss = 0.5 * (Math.pow(y - x, 2) + b * Math.pow(eps, 2)) + (eps !== 0 ? (eps > 0 ? c_bar : c_low) : 0);
+
+    const root_high = Math.sqrt(2 * c_bar * (Math.pow(alpha, 2) + b));
+    const root_low = Math.sqrt(2 * c_low * (Math.pow(alpha, 2) + b));
+    const u_bar = (root_high / alpha) - x - alpha * ee;
+    const u_inf = (-root_low / alpha) - x - alpha * ee;
+
+    return { eps, y, loss, u_bar, u_inf, act, color, l_fix, l_opt };
+}
+
+function getExpectedE(ee, alpha, b, c_bar, c_low) {
+    const mu = 2.5; 
+    let sumE = 0; const steps = 40;
+    for(let i=0; i<=steps; i++) {
+        let u = -mu + (2*mu*i/steps);
+        sumE += getSystemState(ee, alpha, b, c_bar, c_low, u).eps;
+    }
+    return sumE / (steps + 1);
+}
+
+function initCharts() {
+    const common = { 
+        responsive: true, maintainAspectRatio: false, animation: false, 
+        plugins: { 
+            legend: { 
+                display: true, 
+                position: 'top',
+                align: 'end',
+                labels: { color: '#8b949e', boxWidth: 10, font: { size: 9 }, padding: 10 } 
+            } 
+        }, 
+        scales: { 
+            x: { grid: { color: '#1c2128' }, ticks: { font: { size: 9 } } }, 
+            y: { grid: { color: '#1c2128' }, ticks: { font: { size: 9 } } } 
+        } 
+    };
+    
+    charts.E = new Chart(document.getElementById('chartE'), { type: 'line', data: { labels: [], datasets: [{ label: 'ε(t)', borderColor: '#58a6ff', data: [], backgroundColor: 'rgba(88,166,255,0.1)', fill: true, pointRadius: 3 }] }, options: common });
+    charts.Y = new Chart(document.getElementById('chartY'), { type: 'line', data: { labels: [], datasets: [{ label: 'y(t) - ȳ', borderColor: '#3fb950', data: [] }, { label: 'Meta y*', borderColor: '#f85149', borderDash: [3,3], data: [] }] }, options: common });
+    charts.U = new Chart(document.getElementById('chartU'), { type: 'line', data: { labels: [], datasets: [{ label: 'u(t)', borderColor: '#e3b341', data: [], zorder: 3 }, { label: 'ū (Deval)', borderColor: '#f85149', borderDash: [5,5], data: [], pointRadius: 0, zorder: 1 }, { label: 'u₋ (Reval)', borderColor: '#56d364', borderDash: [5,5], data: [], pointRadius: 0, zorder: 1 }] }, options: common });
+    charts.L = new Chart(document.getElementById('chartL'), { type: 'line', data: { labels: [], datasets: [{ label: 'L real', borderColor: '#bc8cff', data: [] }, { label: 'L_fix', borderColor: '#ff7b72', borderDash:[2,2], data: [] }] }, options: common });
+    
+    charts.Eq = new Chart(document.getElementById('chartEq'), { type: 'line', data: { labels: [], datasets: [{ label: '45°', borderColor: '#444', borderDash: [5,5], data: [], pointRadius: 0 }, { label: 'E[ε]', borderColor: '#58a6ff', data: [], pointRadius: 0 }, { label: 'Equilibrios', data: [], showLine: false, pointRadius: 6 }] }, options: common });
+}
+
+function update() {
+    const alpha = +document.getElementById('alpha').value;
+    const b = +document.getElementById('beta').value;
+    const x = +document.getElementById('x_dist').value;
+    const c_bar = +document.getElementById('c_bar').value;
+    const c_low = +document.getElementById('c_low').value;
+    const ee_input = +document.getElementById('exp').value;
+    const u_input = +document.getElementById('u_base').value;
+    const t_shock = +document.getElementById('t_shock').value;
+
+    document.getElementById('v_alpha').innerText = alpha.toFixed(2);
+    document.getElementById('v_beta').innerText = b.toFixed(2);
+    document.getElementById('v_x').innerText = x.toFixed(2);
+    document.getElementById('v_cbar').innerText = c_bar.toFixed(2);
+    document.getElementById('v_clow').innerText = c_low.toFixed(2);
+    document.getElementById('v_exp').innerText = ee_input.toFixed(1);
+    document.getElementById('v_u').innerText = u_input.toFixed(2);
+    document.getElementById('v_tshock').innerText = t_shock;
+
+    const s = getSystemState(ee_input, alpha, b, c_bar, c_low, u_input);
+    
+    const aBox = document.getElementById('action-box');
+    aBox.innerText = "Accion: " + s.act;
+    aBox.style.color = s.color; aBox.style.borderColor = s.color;
+    
+    document.getElementById('kpi-eps').innerText = s.eps.toFixed(2);
+    document.getElementById('kpi-gap').innerText = s.y.toFixed(2);
+    document.getElementById('kpi-ubar').innerText = s.u_bar.toFixed(2);
+    document.getElementById('kpi-loss').innerText = s.loss.toFixed(2);
+    document.getElementById('footer_u').innerText = `ū = ${s.u_bar.toFixed(2)} | u₋ = ${s.u_inf.toFixed(2)}`;
+    document.getElementById('an_lfix').innerText = s.l_fix.toFixed(3);
+    document.getElementById('an_lopt').innerText = s.l_opt.toFixed(3);
+    document.getElementById('an_diff').innerText = (s.l_fix - s.l_opt).toFixed(3);
+
+    let mon = `Shock en t=${t_shock}: ${u_input.toFixed(2)}<br>`;
+    if(u_input > s.u_bar) mon += "<span style='color:var(--danger)'>DEVALUACIÓN INEVITABLE</span>";
+    else if(u_input < s.u_inf) mon += "<span style='color:var(--success)'>APRECIACIÓN INEVITABLE</span>";
+    else mon += "<span style='color:var(--neutral)'>ZONA DE ESTABILIDAD</span>";
+    document.getElementById('mon_txt').innerHTML = mon;
+
+    let labs = [], dE = [], dY = [], dYm = [], dU = [], dUa = [], dUb = [], dLr = [], dLf = [];
+    let temp_ee_dynamic = ee_input;
+    
+    // Cálculo de los umbrales estables basados en ee_input (como el Código 2)
+    const stable_ubar = s.u_bar;
+    const stable_uinf = s.u_inf;
+
+    for(let t=1; t<=T_STEPS; t++) {
+        labs.push(t);
+        let noise = Math.abs(u_input) < 0.01 ? 0 : (Math.random()-0.5)*0.1;
+        let ut = (t == t_shock) ? u_input : noise; 
+        
+        let st = getSystemState(temp_ee_dynamic, alpha, b, c_bar, c_low, ut);
+        dE.push(st.eps); dY.push(st.y); dYm.push(x);
+        dU.push(ut); 
+        
+        // Aquí forzamos que sean líneas rectas horizontales
+        dUa.push(stable_ubar); 
+        dUb.push(stable_uinf);
+        
+        dLr.push(st.loss); dLf.push(st.l_fix);
+        temp_ee_dynamic = temp_ee_dynamic * 0.7 + st.eps * 0.3;
+    }
+
+    charts.E.data.labels = labs; charts.E.data.datasets[0].data = dE;
+    charts.Y.data.labels = labs; charts.Y.data.datasets[0].data = dY; charts.Y.data.datasets[1].data = dYm;
+    charts.U.data.labels = labs; charts.U.data.datasets[0].data = dU; charts.U.data.datasets[1].data = dUa; charts.U.data.datasets[2].data = dUb;
+    charts.L.data.labels = labs; charts.L.data.datasets[0].data = dLr; charts.L.data.datasets[1].data = dLf;
+    Object.values(charts).slice(0,4).forEach(c => c.update('none'));
+
+    let eqR = [], eq45 = [], eqP = [], xL = [];
+    for(let testEe = -2; testEe <= 4; testEe += 0.15) {
+        let ev = getExpectedE(testEe, alpha, b, c_bar, c_low);
+        eqR.push(ev); eq45.push(testEe); xL.push(testEe.toFixed(1));
+        if (eqR.length > 1) {
+            let prevV = eqR[eqR.length-2]; let prevX = testEe - 0.15;
+            if ((prevV - prevX) * (ev - testEe) < 0) {
+                let slope = (ev - prevV) / 0.15;
+                eqP.push({ x: testEe.toFixed(1), y: ev.toFixed(2), stable: Math.abs(slope) < 1 });
+            }
+        }
+    }
+    charts.Eq.data.labels = xL;
+    charts.Eq.data.datasets[0].data = eq45;
+    charts.Eq.data.datasets[1].data = eqR;
+    charts.Eq.data.datasets[2].data = eqP;
+    charts.Eq.data.datasets[2].pointBackgroundColor = eqP.map(p => p.stable ? '#3fb950' : '#d29922');
+    charts.Eq.update('none');
+
+    document.getElementById('status-text').innerHTML = eqP.length > 1 ? 
+        `<span style='color:var(--danger)'>${eqP.length} EQUILIBRIOS (VULNERABLE)</span>` : 
+        `<span style='color:var(--success)'>EQUILIBRIO ÚNICO ESTABLE</span>`;
+}
+
+function resetToNeutral() {
+    document.getElementById('alpha').value = 1.2;
+    document.getElementById('beta').value = 1.0;
+    document.getElementById('x_dist').value = 0.5;
+    document.getElementById('c_bar').value = 1.5;
+    document.getElementById('c_low').value = 1.5;
+    document.getElementById('exp').value = 0.0;
+    document.getElementById('u_base').value = 0.0;
+    document.getElementById('t_shock').value = 3;
+    update();
+}
+
+initCharts();
+document.querySelectorAll('input').forEach(i => i.oninput = update);
+update();
+</script>
+</body>
+</html>
