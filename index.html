@@ -38,7 +38,6 @@
         
         .charts-grid { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 8px; padding: 10px; }
         .chart-container { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 8px; position: relative; }
-        /* Ajuste de cabecera de análisis para no tapar leyenda */
         .analysis-header { position: absolute; top: 4px; left: 10px; font-size: 0.7rem; font-weight: 800; color: var(--accent); text-transform: uppercase; z-index: 5; background: rgba(22, 27, 34, 0.9); padding: 2px 5px; border-radius: 3px; }
 
         .action-float { position: absolute; top: 35px; right: 15px; padding: 5px 10px; border-radius: 5px; font-weight: bold; font-size: 0.8rem; border: 1px solid; z-index: 20; background: var(--bg); }
@@ -53,7 +52,7 @@
 </head>
 <body>
 
-<div class="app-header">OBSTFELD (1995) - CRISIS CAMBIARIA CON EXPECTATIVAS AUTOCUMPLIDAS</div>
+<div class="app-header">OBSTFELD (1995) - SIMULADOR INTEGRADO</div>
 
 <div class="main-container">
     <aside class="sidebar">
@@ -88,7 +87,7 @@
         </div>
         <div class="control-group">
             <div class="label-row">Tiempo Shock (t) <span class="val-display" id="v_tshock">3</span></div>
-            <input type="range" id="t_shock" min="1" max="15" step="1" value="3" class="slider-time">
+            <input type="range" id="t_shock" min="1" max="5" step="1" value="3" class="slider-time">
         </div>
         <div class="control-group">
             <div class="label-row">Expectativas (εᵉ) <span class="val-display" id="v_exp">0.0</span></div>
@@ -155,7 +154,8 @@
 
 <script>
 let charts = {};
-const T_STEPS = 20;
+// Lógica de Código 1: Horizonte de 5 pasos
+const T_STEPS = 5;
 
 function getSystemState(ee, alpha, b, c_bar, c_low, u) {
     const x = +document.getElementById('x_dist').value;
@@ -217,7 +217,20 @@ function initCharts() {
     
     charts.E = new Chart(document.getElementById('chartE'), { type: 'line', data: { labels: [], datasets: [{ label: 'ε(t)', borderColor: '#58a6ff', data: [], backgroundColor: 'rgba(88,166,255,0.1)', fill: true, pointRadius: 3 }] }, options: common });
     charts.Y = new Chart(document.getElementById('chartY'), { type: 'line', data: { labels: [], datasets: [{ label: 'y(t) - ȳ', borderColor: '#3fb950', data: [] }, { label: 'Meta y*', borderColor: '#f85149', borderDash: [3,3], data: [] }] }, options: common });
-    charts.U = new Chart(document.getElementById('chartU'), { type: 'line', data: { labels: [], datasets: [{ label: 'u(t)', borderColor: '#e3b341', data: [], zorder: 3 }, { label: 'ū (Deval)', borderColor: '#f85149', borderDash: [5,5], data: [], pointRadius: 0, zorder: 1 }, { label: 'u₋ (Reval)', borderColor: '#56d364', borderDash: [5,5], data: [], pointRadius: 0, zorder: 1 }] }, options: common });
+    
+    charts.U = new Chart(document.getElementById('chartU'), { 
+        type: 'line', 
+        data: { 
+            labels: [], 
+            datasets: [
+                { label: 'u(t)', type: 'bar', backgroundColor: 'rgba(227, 179, 65, 0.5)', borderColor: '#e3b341', borderWidth: 1, data: [], zorder: 3 }, 
+                { label: 'ū (Deval)', borderColor: '#f85149', borderDash: [5,5], data: [], pointRadius: 0, zorder: 1 }, 
+                { label: 'u₋ (Reval)', borderColor: '#56d364', borderDash: [5,5], data: [], pointRadius: 0, zorder: 1 }
+            ] 
+        }, 
+        options: common 
+    });
+    
     charts.L = new Chart(document.getElementById('chartL'), { type: 'line', data: { labels: [], datasets: [{ label: 'L real', borderColor: '#bc8cff', data: [] }, { label: 'L_fix', borderColor: '#ff7b72', borderDash:[2,2], data: [] }] }, options: common });
     
     charts.Eq = new Chart(document.getElementById('chartEq'), { type: 'line', data: { labels: [], datasets: [{ label: '45°', borderColor: '#444', borderDash: [5,5], data: [], pointRadius: 0 }, { label: 'E[ε]', borderColor: '#58a6ff', data: [], pointRadius: 0 }, { label: 'Equilibrios', data: [], showLine: false, pointRadius: 6 }] }, options: common });
@@ -266,25 +279,21 @@ function update() {
     let labs = [], dE = [], dY = [], dYm = [], dU = [], dUa = [], dUb = [], dLr = [], dLf = [];
     let temp_ee_dynamic = ee_input;
     
-    // Cálculo de los umbrales estables basados en ee_input (como el Código 2)
     const stable_ubar = s.u_bar;
     const stable_uinf = s.u_inf;
 
     for(let t=1; t<=T_STEPS; t++) {
         labs.push(t);
-        let noise = Math.abs(u_input) < 0.01 ? 0 : (Math.random()-0.5)*0.1;
-        let ut = (t == t_shock) ? u_input : noise; 
-        
+        let ut = (t == t_shock) ? u_input : 0; 
         let st = getSystemState(temp_ee_dynamic, alpha, b, c_bar, c_low, ut);
+        
         dE.push(st.eps); dY.push(st.y); dYm.push(x);
         dU.push(ut); 
-        
-        // Aquí forzamos que sean líneas rectas horizontales
-        dUa.push(stable_ubar); 
-        dUb.push(stable_uinf);
-        
+        dUa.push(stable_ubar); dUb.push(stable_uinf);
         dLr.push(st.loss); dLf.push(st.l_fix);
-        temp_ee_dynamic = temp_ee_dynamic * 0.7 + st.eps * 0.3;
+        
+        // El sistema evoluciona levemente basado en el shock
+        temp_ee_dynamic = temp_ee_dynamic * 0.8 + st.eps * 0.2;
     }
 
     charts.E.data.labels = labs; charts.E.data.datasets[0].data = dE;
@@ -293,6 +302,7 @@ function update() {
     charts.L.data.labels = labs; charts.L.data.datasets[0].data = dLr; charts.L.data.datasets[1].data = dLf;
     Object.values(charts).slice(0,4).forEach(c => c.update('none'));
 
+    // Puntos fijos
     let eqR = [], eq45 = [], eqP = [], xL = [];
     for(let testEe = -2; testEe <= 4; testEe += 0.15) {
         let ev = getExpectedE(testEe, alpha, b, c_bar, c_low);
